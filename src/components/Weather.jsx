@@ -9,9 +9,9 @@ function getCondition(code) {
   if (code === 2) return { text: 'Partly cloudy', icon: '⛅' };
   if (code === 3) return { text: 'Overcast', icon: '☁️' };
   if (code <= 48) return { text: 'Fog', icon: '🌫️' };
-  if (code <= 67) return { text: 'Rain', icon: '🌧️' };
+  if (code <= 67) return { text: 'Rainy', icon: '🌧️' };
   if (code <= 77) return { text: 'Snow', icon: '❄️' };
-  if (code <= 82) return { text: 'Rain showers', icon: '🌦️' };
+  if (code <= 82) return { text: 'Rainy', icon: '🌦️' };
   return { text: 'Thunderstorm', icon: '⛈️' };
 }
 
