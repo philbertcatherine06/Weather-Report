@@ -3,7 +3,8 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
-  base: '/Weather-Report/',
+  // GitHub Pages is /Weather-Report/; Vercel is the site root
+  base: process.env.VERCEL ? '/' : '/Weather-Report/',
   server: {
     host: '127.0.0.1',
     port: 5173,

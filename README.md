@@ -2,7 +2,9 @@
 
 A simple React + Vite app. Type a city name and see live weather from Open-Meteo.
 
-**Live site:** [https://philbertcatherine06.github.io/Weather-Report/](https://philbertcatherine06.github.io/Weather-Report/)
+**Live site (Vercel):** [https://weather-report-seven-eosin.vercel.app](https://weather-report-seven-eosin.vercel.app)
+
+**GitHub Pages:** [https://philbertcatherine06.github.io/Weather-Report/](https://philbertcatherine06.github.io/Weather-Report/)
 
 ## How to run locally
 
