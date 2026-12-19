@@ -1,15 +1,14 @@
 # Weather Report
 
-A simple React + Vite app. Type a city name and see live weather.
+A simple React + Vite app. Type a city name and see live weather from Open-Meteo.
 
-## How to run
+**Live site:** [https://philbertcatherine06.github.io/Weather-Report/](https://philbertcatherine06.github.io/Weather-Report/)
+
+## How to run locally
 
 ```bash
-cd weather-report
 npm install
 npm run dev
 ```
 
-Then open [http://localhost:5173](http://localhost:5173).
-
-No API key is needed. Data comes from Open-Meteo.
+Open [http://localhost:5173](http://localhost:5173).
