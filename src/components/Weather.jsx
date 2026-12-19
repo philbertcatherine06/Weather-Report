@@ -5,7 +5,9 @@ import './Weather.css';
 // Turn the API weather code into a simple label and icon
 function getCondition(code) {
   if (code === 0) return { text: 'Clear sky', icon: '☀️' };
-  if (code <= 3) return { text: 'Cloudy', icon: '⛅' };
+  if (code === 1) return { text: 'Mainly clear', icon: '🌤️' };
+  if (code === 2) return { text: 'Partly cloudy', icon: '⛅' };
+  if (code === 3) return { text: 'Overcast', icon: '☁️' };
   if (code <= 48) return { text: 'Fog', icon: '🌫️' };
   if (code <= 67) return { text: 'Rain', icon: '🌧️' };
   if (code <= 77) return { text: 'Snow', icon: '❄️' };
