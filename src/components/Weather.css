@@ -1,0 +1,84 @@
+.hint {
+  color: #c7d7ee;
+}
+
+/* input and button sit in one row */
+.search-row {
+  display: flex;
+  gap: 10px;
+}
+
+.search-row input,
+.search-row button {
+  font: inherit;
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.search-row input {
+  flex: 1;
+  color: white;
+  background: #0b1c33;
+  border: 1px solid #3a5478;
+}
+
+.search-row button {
+  color: #07203a;
+  font-weight: bold;
+  background: #7dd3fc;
+  border: none;
+  cursor: pointer;
+}
+
+.error {
+  color: #fecaca;
+  background: #7f1d1d;
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.card {
+  margin-top: 16px;
+  padding: 16px;
+  background: #0b1c33;
+  border-radius: 12px;
+}
+
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.icon {
+  font-size: 50px;
+}
+
+.temp {
+  font-size: 60px;
+  font-weight: bold;
+  margin: 16px 0;
+}
+
+/* 4 boxes in a row on desktop, 2 on phone */
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  gap: 10px;
+}
+
+.stats div {
+  padding: 12px;
+  background: #123057;
+  border-radius: 10px;
+}
+
+@media (max-width: 700px) {
+  .search-row {
+    flex-direction: column;
+  }
+
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+}
