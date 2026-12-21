@@ -25,6 +25,18 @@ const TEXT = {
     notFound: 'City not found. Please try another city',
     loadFail: 'Could not load weather. Check your internet and try again.',
     gpsDenied: 'GPS permission denied.',
+    compare: 'Compare',
+    saved: 'Saved',
+    save: 'Save city',
+    unsave: 'Remove city',
+    tip: 'What to do',
+    vs: 'City to compare',
+    emptySave: 'No saved cities yet.',
+    walk: 'Good time for a short walk outside.',
+    umbrella: 'Carry an umbrella and avoid long bike rides.',
+    snowTip: 'Wear warm layers and walk carefully.',
+    fogTip: 'Drive slow. Keep headlights on.',
+    heatTip: 'Drink water. Avoid noon sun.',
   },
   ta: {
     app: 'வானிலை அறிக்கை',
@@ -47,6 +59,18 @@ const TEXT = {
     notFound: 'நகரம் கிடைக்கவில்லை. வேறு நகரம் முயற்சிக்கவும்',
     loadFail: 'வானிலை ஏற்ற முடியவில்லை. இணையத்தை பார்த்து மீண்டும் முயற்சிக்கவும்.',
     gpsDenied: 'GPS அனுமதி மறுக்கப்பட்டது.',
+    compare: 'ஒப்பீடு',
+    saved: 'சேமிப்பு',
+    save: 'நகரத்தை சேமி',
+    unsave: 'நீக்கு',
+    tip: 'என்ன செய்வது',
+    vs: 'ஒப்பிடும் நகரம்',
+    emptySave: 'இன்னும் சேமிப்பு இல்லை.',
+    walk: 'வெளியே சிறிது நடக்க நல்ல நேரம்.',
+    umbrella: 'குடை எடுத்துச் செல்லுங்கள். நீண்ட பைக் பயணத்தை தவிர்க்கவும்.',
+    snowTip: 'சூடான ஆடை அணியுங்கள். கவனமாக நடவுங்கள்.',
+    fogTip: 'மெதுவாக ஓட்டுங்கள். ஹெட்லைட் போடுங்கள்.',
+    heatTip: 'தண்ணீர் குடியுங்கள். நண்பகல் வெயிலை தவிர்க்கவும்.',
   },
 };
 
@@ -64,15 +88,83 @@ function getCondition(code) {
   return { text: 'Thunderstorm', icon: '⛈️' };
 }
 
+function getTip(data, t) {
+  if (!data) return '';
+  if (data.text === 'Rainy' || data.text === 'Drizzle' || data.rain >= 50) return t.umbrella;
+  if (data.text === 'Snow') return t.snowTip;
+  if (data.text === 'Fog') return t.fogTip;
+  if (data.temp >= 33) return t.heatTip;
+  return t.walk;
+}
+
+async function fetchCity(name) {
+  const locationUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1`;
+  const locationResponse = await axios.get(locationUrl);
+  const place = locationResponse.data.results && locationResponse.data.results[0];
+  if (!place) return null;
+
+  const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,surface_pressure&hourly=temperature_2m,weather_code,visibility&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise&forecast_days=5&timezone=auto`;
+  const weatherResponse = await axios.get(weatherUrl);
+  const current = weatherResponse.data.current;
+  const hourly = weatherResponse.data.hourly;
+  const daily = weatherResponse.data.daily;
+  const hours = [];
+  const now = Date.now();
+
+  for (let i = 0; i < hourly.time.length && hours.length < 8; i += 1) {
+    if (new Date(hourly.time[i]).getTime() >= now - 30 * 60 * 1000) {
+      hours.push({
+        time: hourly.time[i],
+        temp: hourly.temperature_2m[i],
+        ...getCondition(hourly.weather_code[i]),
+      });
+    }
+  }
+
+  return {
+    name: place.name,
+    country: place.country_code || '',
+    temp: current.temperature_2m,
+    feelsLike: current.apparent_temperature,
+    humidity: current.relative_humidity_2m,
+    wind: current.wind_speed_10m,
+    pressure: current.surface_pressure,
+    visibility: hourly.visibility ? hourly.visibility[0] / 1000 : 10,
+    sunrise: daily.sunrise[0],
+    high: daily.temperature_2m_max[0],
+    low: daily.temperature_2m_min[0],
+    rain: daily.precipitation_probability_max[0],
+    ...getCondition(current.weather_code),
+    hours,
+    days: daily.time.map((time, i) => ({
+      time,
+      high: daily.temperature_2m_max[i],
+      low: daily.temperature_2m_min[i],
+      rain: daily.precipitation_probability_max[i],
+      ...getCondition(daily.weather_code[i]),
+    })),
+  };
+}
+
 function Weather() {
   const [lang, setLang] = useState('en');
   const [city, setCity] = useState('');
+  const [otherCity, setOtherCity] = useState('');
   const [weather, setWeather] = useState(null);
+  const [other, setOther] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [unit, setUnit] = useState('C');
   const [page, setPage] = useState('today');
+  const [saved, setSaved] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('wr-saved') || '[]');
+    } catch (err) {
+      return [];
+    }
+  });
   const t = TEXT[lang];
+  const locale = lang === 'ta' ? 'ta-IN' : 'en-US';
 
   const showTemp = (value) => {
     if (value == null) return '--';
@@ -91,59 +183,14 @@ function Weather() {
     try {
       setLoading(true);
       setError('');
-
-      const locationUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1`;
-      const locationResponse = await axios.get(locationUrl);
-      const place = locationResponse.data.results && locationResponse.data.results[0];
-
-      if (!place) {
+      const data = await fetchCity(name);
+      if (!data) {
         setWeather(null);
         setError(t.notFound);
         return;
       }
-
-      const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,surface_pressure&hourly=temperature_2m,weather_code,visibility&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise&forecast_days=5&timezone=auto`;
-      const weatherResponse = await axios.get(weatherUrl);
-      const current = weatherResponse.data.current;
-      const hourly = weatherResponse.data.hourly;
-      const daily = weatherResponse.data.daily;
-
-      const hours = [];
-      const now = Date.now();
-      for (let i = 0; i < hourly.time.length && hours.length < 8; i += 1) {
-        if (new Date(hourly.time[i]).getTime() >= now - 30 * 60 * 1000) {
-          hours.push({
-            time: hourly.time[i],
-            temp: hourly.temperature_2m[i],
-            ...getCondition(hourly.weather_code[i]),
-          });
-        }
-      }
-
-      setWeather({
-        name: place.name,
-        country: place.country_code || '',
-        temp: current.temperature_2m,
-        feelsLike: current.apparent_temperature,
-        humidity: current.relative_humidity_2m,
-        wind: current.wind_speed_10m,
-        pressure: current.surface_pressure,
-        visibility: hourly.visibility ? hourly.visibility[0] / 1000 : 10,
-        sunrise: daily.sunrise[0],
-        high: daily.temperature_2m_max[0],
-        low: daily.temperature_2m_min[0],
-        rain: daily.precipitation_probability_max[0],
-        ...getCondition(current.weather_code),
-        hours,
-        days: daily.time.map((time, i) => ({
-          time,
-          high: daily.temperature_2m_max[i],
-          low: daily.temperature_2m_min[i],
-          rain: daily.precipitation_probability_max[i],
-          ...getCondition(daily.weather_code[i]),
-        })),
-      });
-      setCity(place.name);
+      setWeather(data);
+      setCity(data.name);
       setPage('today');
     } catch (err) {
       console.log('API error:', err);
@@ -172,6 +219,36 @@ function Weather() {
       },
       () => setError(t.gpsDenied)
     );
+  };
+
+  const compareWeather = async () => {
+    const name = otherCity.trim();
+    if (!name) return;
+    try {
+      setLoading(true);
+      const data = await fetchCity(name);
+      if (!data) {
+        setError(t.notFound);
+        return;
+      }
+      setOther(data);
+      setPage('compare');
+    } catch (err) {
+      setError(t.loadFail);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const bookmarked = weather && saved.includes(weather.name);
+
+  const toggleSave = () => {
+    if (!weather) return;
+    const next = bookmarked
+      ? saved.filter((item) => item !== weather.name)
+      : [...saved, weather.name];
+    setSaved(next);
+    localStorage.setItem('wr-saved', JSON.stringify(next));
   };
 
   useEffect(() => {
@@ -211,6 +288,12 @@ function Weather() {
           <button type="button" className={page === 'week' ? 'on' : ''} onClick={() => setPage('week')}>
             {t.week}
           </button>
+          <button type="button" className={page === 'compare' ? 'on' : ''} onClick={() => setPage('compare')}>
+            {t.compare}
+          </button>
+          <button type="button" className={page === 'saved' ? 'on' : ''} onClick={() => setPage('saved')}>
+            {t.saved}
+          </button>
         </div>
 
         <div className="nav-search">
@@ -239,56 +322,80 @@ function Weather() {
         {error && <p className="error">{error}</p>}
 
         {weather && page === 'today' && (
-          <section className="hero-row">
-            <article className="spotlight">
-              <h1>
-                {weather.name}, {weather.country}
-              </h1>
-              <p className="kicker">{t.updated}</p>
-              <div className="hero-main">
-                <p className="huge">
-                  {showTemp(weather.temp)}°{unit}
+          <section>
+            <div className="hero-row">
+              <article className="spotlight">
+                <h1>
+                  {weather.name}, {weather.country}
+                </h1>
+                <p className="kicker">{t.updated}</p>
+                <div className="hero-main">
+                  <p className="huge">
+                    {showTemp(weather.temp)}°{unit}
+                  </p>
+                  <span className="hero-icon">{weather.icon}</span>
+                </div>
+                <p className="condition">{weather.text}</p>
+                <p className="meta">
+                  {t.feels} {showTemp(weather.feelsLike)}°{unit} | H: {showTemp(weather.high)}° L: {showTemp(weather.low)}°
                 </p>
-                <span className="hero-icon">{weather.icon}</span>
-              </div>
-              <p className="condition">{weather.text}</p>
-              <p className="meta">
-                {t.feels} {showTemp(weather.feelsLike)}°{unit} | H: {showTemp(weather.high)}° L: {showTemp(weather.low)}°
-              </p>
-            </article>
+                <button type="button" className="gold" onClick={toggleSave}>
+                  {bookmarked ? t.unsave : t.save}
+                </button>
+              </article>
 
-            <div className="metrics">
-              <article className="tile">
-                <h3>💧 {t.humidity}</h3>
-                <p className="value">{weather.humidity}%</p>
-                <div className="bar hum">
-                  <span style={{ width: `${weather.humidity}%` }} />
+              <div className="metrics">
+                <article className="tile">
+                  <h3>💧 {t.humidity}</h3>
+                  <p className="value">{weather.humidity}%</p>
+                  <div className="bar hum">
+                    <span style={{ width: `${weather.humidity}%` }} />
+                  </div>
+                </article>
+                <article className="tile">
+                  <h3>💨 {t.wind}</h3>
+                  <p className="value">{weather.wind} km/h</p>
+                </article>
+                <article className="tile">
+                  <h3>🌧️ {t.rain}</h3>
+                  <p className="value">{weather.rain}%</p>
+                  <div className="bar rain">
+                    <span style={{ width: `${weather.rain}%` }} />
+                  </div>
+                </article>
+                <article className="tile">
+                  <h3>👁️ {t.visibility}</h3>
+                  <p className="value">{weather.visibility.toFixed(1)} km</p>
+                </article>
+                <article className="tile">
+                  <h3>🟢 {t.pressure}</h3>
+                  <p className="value">{Math.round(weather.pressure)} hPa</p>
+                </article>
+                <article className="tile">
+                  <h3>🌅 {t.sunrise}</h3>
+                  <p className="value">
+                    {new Date(weather.sunrise).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                </article>
+              </div>
+            </div>
+
+            <div className="side-grid">
+              <article className="panel">
+                <h3>{t.tip}</h3>
+                <p>{getTip(weather, t)}</p>
+              </article>
+              <article className="panel">
+                <h3>{t.week}</h3>
+                <div className="bars">
+                  {weather.days.map((day) => (
+                    <div key={day.time}>
+                      <span>{new Date(day.time).toLocaleDateString(locale, { weekday: 'short' })}</span>
+                      <i style={{ height: `${Math.max(18, Math.abs(day.high) * 2)}px` }} />
+                      <b>{showTemp(day.high)}°</b>
+                    </div>
+                  ))}
                 </div>
-              </article>
-              <article className="tile">
-                <h3>💨 {t.wind}</h3>
-                <p className="value">{weather.wind} km/h</p>
-              </article>
-              <article className="tile">
-                <h3>🌧️ {t.rain}</h3>
-                <p className="value">{weather.rain}%</p>
-                <div className="bar rain">
-                  <span style={{ width: `${weather.rain}%` }} />
-                </div>
-              </article>
-              <article className="tile">
-                <h3>👁️ {t.visibility}</h3>
-                <p className="value">{weather.visibility.toFixed(1)} km</p>
-              </article>
-              <article className="tile">
-                <h3>🟢 {t.pressure}</h3>
-                <p className="value">{Math.round(weather.pressure)} hPa</p>
-              </article>
-              <article className="tile">
-                <h3>🌅 {t.sunrise}</h3>
-                <p className="value">
-                  {new Date(weather.sunrise).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-                </p>
               </article>
             </div>
           </section>
@@ -300,7 +407,7 @@ function Weather() {
             <div className="strip">
               {weather.hours.map((hour) => (
                 <article key={hour.time}>
-                  <p>{new Date(hour.time).toLocaleTimeString('en-US', { hour: 'numeric' })}</p>
+                  <p>{new Date(hour.time).toLocaleTimeString(locale, { hour: 'numeric' })}</p>
                   <p>{hour.icon}</p>
                   <strong>{showTemp(hour.temp)}°</strong>
                 </article>
@@ -315,7 +422,7 @@ function Weather() {
             <div className="week">
               {weather.days.map((day) => (
                 <article key={day.time}>
-                  <h3>{new Date(day.time).toLocaleDateString('en-US', { weekday: 'long' })}</h3>
+                  <h3>{new Date(day.time).toLocaleDateString(locale, { weekday: 'long' })}</h3>
                   <p>
                     {day.icon} {day.text}
                   </p>
@@ -328,6 +435,73 @@ function Weather() {
                 </article>
               ))}
             </div>
+          </section>
+        )}
+
+        {page === 'compare' && (
+          <section>
+            <h2>{t.compare}</h2>
+            <div className="compare-form">
+              <input
+                value={otherCity}
+                placeholder={t.vs}
+                onChange={(e) => setOtherCity(e.target.value)}
+              />
+              <button type="button" onClick={compareWeather}>
+                {t.go}
+              </button>
+            </div>
+            <div className="compare-grid">
+              {weather && (
+                <article className="box">
+                  <h2>
+                    {weather.name}, {weather.country}
+                  </h2>
+                  <p className="huge">
+                    {showTemp(weather.temp)}°{unit}
+                  </p>
+                  <p>
+                    {weather.icon} {weather.text}
+                  </p>
+                  <p>
+                    {t.rain}: {weather.rain}%
+                  </p>
+                </article>
+              )}
+              {other && (
+                <article className="box">
+                  <h2>
+                    {other.name}, {other.country}
+                  </h2>
+                  <p className="huge">
+                    {showTemp(other.temp)}°{unit}
+                  </p>
+                  <p>
+                    {other.icon} {other.text}
+                  </p>
+                  <p>
+                    {t.rain}: {other.rain}%
+                  </p>
+                </article>
+              )}
+            </div>
+          </section>
+        )}
+
+        {page === 'saved' && (
+          <section>
+            <h2>{t.saved}</h2>
+            {saved.length === 0 ? (
+              <p className="empty">{t.emptySave}</p>
+            ) : (
+              <div className="pills">
+                {saved.map((name) => (
+                  <button key={name} type="button" onClick={() => getWeather(name)}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         )}
       </main>
